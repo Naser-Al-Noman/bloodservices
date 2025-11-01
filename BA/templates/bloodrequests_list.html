@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blood Requests</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/requests_list.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+
+    <h1 class="title">Blood Requests</h1>
+
+    <div class="cards-container">
+        {% for request in requests %}
+        <div class="request-card">
+            <div class="card-header">
+                <h2>{{ request.name }} <span class="blood-group">{{ request.blood_group }}</span></h2>
+                <p class="needed-date">Needed by: {{ request.date_needed }}</p>
+            </div>
+            <div class="card-body">
+                <p><strong>Quantity:</strong> {{ request.quantity }} unit(s)</p>
+                <p><strong>Hospital:</strong> {{ request.hospital_name }}</p>
+                <p><strong>Unit:</strong> {{ request.hospital_unit }}</p>
+                <p><strong>Contact:</strong> {{ request.contact }}</p>
+            
+                <div class="reason-section">
+                    <h3>Reason</h3>
+                    <div class="reason-box">{{ request.reason }}</div>
+                </div>
+                {% if username and request.request_by == username %}
+                <form action="{{ url_for('delete_request') }}" method="post" class="respond-form" aria-label="Delete blood request">
+                    <input type="hidden" name="request_id" value="{{ request.id }}" />
+                    <button type="submit" class="respond-btn" title="Delete this request">Delete</button>
+                </form>
+                {% elif is_donor and user_bg and (user_bg == request.blood_group) and (request.quantity|int) > 0 %}
+                <form action="{{ url_for('respond_request') }}" method="post" class="respond-form" aria-label="Respond to blood request">
+                    <input type="hidden" name="request_id" value="{{ request.id }}" />
+                    <label class="respond-label" for="bags-{{ request.id }}"><strong>Donate</strong></label>
+                    <select id="bags-{{ request.id }}" name="bags" class="respond-select">
+                        <option value="1">1 bag</option>
+                        <option value="2" {% if (request.quantity|int) < 2 %}disabled{% endif %}>2 bags</option>
+                    </select>
+                    <button type="submit" class="respond-btn" title="Pledge donation">Respond</button>
+                </form>
+                {% endif %}
+            </div>            
+            <div class="card-footer">
+                <span class="location">{{ request.location }}</span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <a onclick="history.back();" class="back-btn">
+        <i class="fa-solid fa-circle-chevron-left"></i> Back
+    </a>
+
+</body>
+</html>

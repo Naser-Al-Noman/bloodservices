@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin View Users</title>
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='css/admin_view.css') }}">
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+
+<body>
+    <div id="page_wrapper">
+        {% include 'admin_navbar.html' %}
+
+        <main>
+            <header>
+                <div class="text">
+                    <h2 class="head_tran"><span>TRUSTED HOSPITALS</span></h2>
+                    <p class="head_head">ALL TRUSTED HOSPITALS ARE LISTED HERE</p>
+                </div>
+                
+                <div class="text-center">
+                    <label for="modal_add_hospital" class="add inline-block text-white px-4 py-2 rounded cursor-pointer">
+                        Add Hospital
+                    </label>
+                </div>                
+                
+                <input type="checkbox" id="modal_add_hospital" class="hidden peer" />
+
+                <div class="peer-checked:flex hidden fixed inset-0 items-center justify-center bg-black bg-opacity-50 z-50">
+                    <div class="bg-white p-6 rounded-lg shadow-lg w-96">
+                        <h2 class="text-xl text-center font-semibold mb-4">Add Trusted Hospital</h2>
+                        <form method="POST" action="{{ url_for('admin_hospitals') }}">
+                            <div class="mb-3">
+                                <label class="block mb-1">Hospital Name</label>
+                                <input type="text" name="hospital_name" required class="w-full border px-3 py-2 rounded" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="block mb-1">Hospital Email</label>
+                                <input type="email" name="hospital_mail" required class="w-full border px-3 py-2 rounded" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="block mb-1">Hotline</label>
+                                <input type="text" name="hotline" required class="w-full border px-3 py-2 rounded" />
+                            </div>
+                            <div class="mb-4">
+                                <label class="block mb-1">Location (Google Maps URL)</label>
+                                <input type="url" name="location" required class="w-full border px-3 py-2 rounded" />
+                            </div>
+                            <div class="flex justify-between">
+                                <button type="submit" class="bg-blue-600 text-white px-4 py-2 rounded">Add</button>
+                                <label for="modal_add_hospital" class="bg-gray-300 px-4 py-2 rounded cursor-pointer">Cancel</label>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </header>
+
+            <section class="List">
+                <div class="tbl-header">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th class="text-center">Hospital Name</th>
+                                <th class="text-center">Email</th>
+                                <th class="text-center">Hotline</th>
+                                <th class="text-center">Location</th>
+                                <th class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                    </table>
+                </div>
+                <div class="tbl-content">
+                    <table>
+                        <tbody>
+                            {% for hospital in hospitals %}
+                            <tr>
+                                <td class="text-center">{{ hospital.name }}</td>
+                                <td class="text-center">{{ hospital.email }}</td>
+                                <td class="text-center">{{ hospital.hotline }}</td>
+                                <td class="text-center">
+                                    <a
+                                        href="{{ hospital.location }}"
+                                        target="_blank"
+                                        class="text-blue-600 hover:underline"
+                                    >
+                                        {{ hospital.name }}
+                                    </a>
+                                </td>
+
+                                <td class="pl-10 text-center">
+                                    <label for="modal_delete_{{ loop.index }}" class="delete bg-red-500 text-white px-3 py-1 rounded cursor-pointer">
+                                        Delete
+                                    </label>
+                        
+                                    <input type="checkbox" id="modal_delete_{{ loop.index }}" class="hidden peer">
+                        
+                                    <div class="peer-checked:flex hidden fixed inset-0 items-center justify-center bg-black bg-opacity-50 z-50">
+                                        <div class="bg-white p-6 rounded-lg shadow-lg w-96">
+                                            <h2 class="text-xl text-center font-semibold mb-4">Confirm Deletion</h2>
+                                            </br>
+                                            <p class="mb-4 text-center">Are you sure you want to remove <strong>{{ hospital.name }}</strong> from the trusted hospitals?</p>
+                                            </br>
+                                            <div class="flex justify-between">
+                                                <form method="POST" action="{{ url_for('delete_hospital') }}">
+                                                    <input type="hidden" name="hospital_mail" value="{{ hospital.email }}">
+                                                    <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded">Delete</button>
+                                                </form>
+                                                <label for="modal_delete_{{ loop.index }}" class="bg-gray-300 px-4 py-2 rounded cursor-pointer">Cancel</label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+
+</html>

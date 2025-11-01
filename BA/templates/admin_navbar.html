@@ -1,0 +1,49 @@
+<div id="sidenav" class="sidenav w-64 bg-white shadow-md p-4 flex flex-col">
+    <div class="logo_section text-center">
+        <h3 class="text-xl font-bold text-purple-600 leading-tight">BLOOD AID</h3>
+    </div>
+
+    <div class="sidenav_header flex flex-col gap-2">
+        <a href="{{ url_for('admin_view') }}">
+            <div class="sidenav_link p-3 rounded cursor-pointer {{ 'bg-purple-500 text-white' if request.endpoint == 'admin_view' }} text-center">
+                <h3>USER LIST</h3>
+            </div>
+        </a>
+        <a href="{{ url_for('admin_donors') }}">
+            <div class="sidenav_link p-3 rounded cursor-pointer {{ 'bg-purple-500 text-white' if request.endpoint == 'admin_donors' }} text-center">
+                <h3>DONOR LIST</h3>
+            </div>
+        </a>
+        <a href="{{ url_for('admin_requests') }}">
+            <div class="sidenav_link p-3 rounded cursor-pointer {{ 'bg-purple-500 text-white' if request.endpoint == 'admin_requests' }} text-center">
+                <h3>REQUEST LIST</h3>
+            </div>
+        </a>
+{#        <a href="#">#}
+{#            <div class="sidenav_link p-3 rounded cursor-pointer text-center">#}
+{#                <h3>RESPONSE LIST</h3>#}
+{#            </div>#}
+{#        </a>#}
+        <a href="{{ url_for('admin_campaigns') }}">
+            <div class="sidenav_link p-3 rounded cursor-pointer {{ 'bg-purple-500 text-white' if request.endpoint == 'admin_campaigns' }} text-center">
+                <h3>CAMPAIGN LIST</h3>
+            </div>
+        </a>
+        <a href="{{ url_for('admin_hospitals') }}">
+            <div class="sidenav_link p-3 rounded cursor-pointer {{ 'bg-purple-500 text-white' if request.endpoint == 'admin_hospitals' }} text-center">
+                <h3>TRUSTED HOSPITALS</h3>
+            </div>
+        </a>
+        <a href="{{ url_for('admin_reports') }}">
+            <div class="sidenav_link p-3 rounded cursor-pointer {{ 'bg-purple-500 text-white' if request.endpoint == 'admin_reports' }} text-center">
+                <h3>REPORT BOX</h3>
+            </div>
+        </a>
+    </div>
+
+    <button type="button"
+            class="mt-auto p-3 bg-purple-600 text-white rounded"
+            onclick="window.location.href='{{ url_for('logout') }}'">
+        Log Out
+    </button>
+</div>

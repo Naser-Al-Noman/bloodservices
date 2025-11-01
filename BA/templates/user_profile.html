@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cupcake">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Profile</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/user_profile.css') }}">
+  <link href="https://cdn.jsdelivr.net/npm/daisyui@3.5.1/dist/full.css" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://kit.fontawesome.com/ac5b348608.js" crossorigin="anonymous"></script>
+</head>
+
+<body>
+  <header class="container mb-10">
+    <nav class='mx-auto mt-6'>
+      <div class="navbar bg-[#e36d53] flex justify-between rounded-full">
+        <a class="btn btn-ghost normal-case text-2xl" href="{{ url_for('user_home') }}">
+          <span class="text-red-800">BLOOD</span> AID
+        </a>
+        <ul class="menu menu-horizontal px-1 text-lg hidden lg:flex">
+          <li><a href="{{ url_for('user_home') }}">Home</a></li>
+          <li><a href="{{ url_for('team') }}">Our Team</a></li>
+          <li><a href="{{ url_for('blood_requests') }}">Blood Requests</a></li>
+          <li><a href="{{ url_for('donor_list') }}">Donor List</a></li>
+          <li><a href="{{ url_for('campaigns') }}">Campaigns</a></li>
+        </ul>
+        <div class="dropdown dropdown-end">
+          <label tabindex="0" class="btn"><i class="fa-solid fa-user text-2xl text-black"></i></label>
+          <ul tabindex="0" class="menu dropdown-content bg-base-100 rounded-box w-52 mt-3 p-2 shadow z-[10]">
+            <li><a href="{{ url_for('user_profile') }}">Profile</a></li>
+            <li><a href="{{ url_for('report_user') }}">Report User</a></li>
+            <li><a href="{{ url_for('logout') }}">Logout</a></li>
+          </ul>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <div class="container-xl px-4 mt-4">
+      <div class="row">
+        <div class="col-xl-12">
+          <div class="section card mb-4 rounded-4">
+            <div class="acc fs-4 fw-bold text-center pt-1">Account</div>
+            <div class="card-body">
+              <p class="output-box"><strong>Username:</strong> {{ user['username'] }}</p>
+              <p class="output-box"><strong>Name:</strong> {{ user['name'] }}</p>
+              <p class="output-box"><strong>Gender:</strong> {{ user['gender'] }}</p>
+              <p class="output-box"><strong>Age:</strong> {{ user['age'] }}</p>
+              <p class="output-box"><strong>Police Station:</strong> {{ user['police_station'] }}</p>
+              <p class="output-box"><strong>City:</strong> {{ user['city'] }}</p>
+              <p class="output-box"><strong>Email:</strong> {{ user['email'] }}</p>
+              <p class="output-box"><strong>Contact:</strong> {{ user['contact'] }}</p>
+              <p class="output-box"><strong>Blood Group:</strong> {{ user['blood_group'] }}</p>
+              
+              {% if is_donor %}
+              <label for="removeDonorModal" class="btn bg-red-400 text-white m-2 text-center">
+                You are a Donor
+              </label>
+              {% else %}
+              <a href="{{ url_for('donation_form') }}" class="btn bg-red-400 text-white m-2 text-center">
+                Become a Donor
+              </a>
+              {% endif %}
+
+              <input type="checkbox" id="removeDonorModal" class="hidden peer">
+
+              <div class="peer-checked:flex hidden fixed inset-0 items-center justify-center bg-black bg-opacity-50 z-50">
+                <div class="bg-white p-6 rounded-lg shadow-lg w-96">
+                  <h2 class="text-xl font-semibold mb-4">Remove Donor Status?</h2>
+                  <p class="mb-4">Are you sure you want to remove your donor status?</p>
+                  <div class="flex justify-between">
+                    <form method="POST" action="{{ url_for('remove_donor_view') }}">
+                      <button type="submit" class="bg-red-600 text-white px-4 py-2 rounded">Yes, Remove</button>
+                    </form>
+                    <label for="removeDonorModal" class="bg-gray-300 px-4 py-2 rounded cursor-pointer">Cancel</label>
+                  </div>
+                </div>
+              </div>
+
+              <button class="btn bg-[#e36d53] text-white m-2"><a href="{{ url_for('change_password') }}">Change Password</a></button>
+              <button class="btn bg-red-400 text-white m-2"><a href="{{ url_for('delete_account') }}">Delete Account</a></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+
+</html>
