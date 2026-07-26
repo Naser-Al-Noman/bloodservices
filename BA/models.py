@@ -3,48 +3,177 @@ import os
 from werkzeug.security import *
 from encryption import *
 from datetime import *
+from dotenv import load_dotenv
 
-# Allow overriding DB path via environment (for Render disk persistence)
-DB_PATH = os.getenv('DB_PATH', 'zDB.sqlite3')
+load_dotenv()
+
+try:
+    import psycopg2
+    from psycopg2.extras import RealDictCursor
+    HAS_PSYCOPG2 = True
+except ImportError:
+    HAS_PSYCOPG2 = False
+
+
+
+def get_db_connection():
+    url = os.getenv('DATABASE_URL')
+    if url:
+        if not HAS_PSYCOPG2:
+            raise ImportError("psycopg2 is required when DATABASE_URL is provided.")
+        if url.startswith("postgres://"):
+            url = url.replace("postgres://", "postgresql://", 1)
+        conn = psycopg2.connect(url)
+        return conn, 'postgres'
+    else:
+        db_path = os.getenv('DB_PATH', os.path.join(os.path.dirname(__file__), 'zDB.sqlite3'))
+        conn = sqlite3.connect(db_path)
+        return conn, 'sqlite'
+
+
+def _execute(query, params=(), fetchone=False, fetchall=False, commit=False, dict_cursor=False):
+    conn, engine = get_db_connection()
+    try:
+        if engine == 'postgres':
+            query_mod = query.replace('?', '%s')
+            if dict_cursor:
+                cursor = conn.cursor(cursor_factory=RealDictCursor)
+            else:
+                cursor = conn.cursor()
+            cursor.execute(query_mod, params)
+        else:
+            if dict_cursor:
+                conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute(query, params)
+
+        result = None
+        if fetchone:
+            result = cursor.fetchone()
+        elif fetchall:
+            result = cursor.fetchall()
+
+        if commit:
+            conn.commit()
+        return result
+    finally:
+        conn.close()
+
+
+def init_db():
+    conn, engine = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        if engine == 'postgres':
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS admin (
+                    admin_name TEXT,
+                    admin_email TEXT,
+                    pass TEXT
+                );
+                CREATE TABLE IF NOT EXISTS user_list (
+                    username TEXT PRIMARY KEY,
+                    name TEXT,
+                    contact TEXT,
+                    email TEXT,
+                    pass TEXT,
+                    age TEXT,
+                    blood_group TEXT,
+                    NID TEXT,
+                    gender TEXT,
+                    police_station TEXT,
+                    city TEXT
+                );
+                CREATE TABLE IF NOT EXISTS donor_list (
+                    username TEXT PRIMARY KEY,
+                    previous_donation TEXT,
+                    approver_hospital TEXT
+                );
+                CREATE TABLE IF NOT EXISTS trusted_hospitals (
+                    hospital_name TEXT PRIMARY KEY,
+                    hospital_mail TEXT,
+                    hotline TEXT,
+                    location TEXT
+                );
+                CREATE TABLE IF NOT EXISTS blood_requests (
+                    request_id SERIAL PRIMARY KEY,
+                    request_by TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    age TEXT,
+                    blood_group TEXT,
+                    quantity TEXT,
+                    hospital_unit TEXT,
+                    hospital_name TEXT,
+                    date_needed TEXT,
+                    contact TEXT,
+                    reason TEXT,
+                    responders TEXT
+                );
+                CREATE TABLE IF NOT EXISTS campaigns (
+                    campaign_id SERIAL PRIMARY KEY,
+                    venue TEXT NOT NULL,
+                    start_date TEXT,
+                    end_date TEXT
+                );
+                CREATE TABLE IF NOT EXISTS reports (
+                    report_no SERIAL PRIMARY KEY,
+                    reported_by TEXT,
+                    donor_contact TEXT,
+                    report_box TEXT
+                );
+                CREATE TABLE IF NOT EXISTS request_respond (
+                    response_id SERIAL PRIMARY KEY,
+                    b_request_id INTEGER NOT NULL REFERENCES blood_requests(request_id),
+                    d_respond_id TEXT NOT NULL,
+                    bags INTEGER NOT NULL,
+                    donation_dt TEXT NOT NULL
+                );
+            """)
+            conn.commit()
+        else:
+            cursor.executescript("""
+                CREATE TABLE IF NOT EXISTS admin (admin_name TEXT, admin_email TEXT, pass TEXT);
+                CREATE TABLE IF NOT EXISTS user_list (username TEXT PRIMARY KEY, name TEXT, contact TEXT, email TEXT, pass TEXT, age TEXT, blood_group TEXT, NID TEXT, gender TEXT, police_station TEXT, city TEXT);
+                CREATE TABLE IF NOT EXISTS donor_list (username TEXT PRIMARY KEY, previous_donation TEXT, approver_hospital TEXT);
+                CREATE TABLE IF NOT EXISTS trusted_hospitals (hospital_name TEXT PRIMARY KEY, hospital_mail TEXT, hotline TEXT, location TEXT);
+                CREATE TABLE IF NOT EXISTS blood_requests (request_id INTEGER PRIMARY KEY AUTOINCREMENT, request_by TEXT NOT NULL, name TEXT NOT NULL, age INTEGER, blood_group TEXT, quantity INTEGER, hospital_unit TEXT, hospital_name TEXT, date_needed TEXT, contact TEXT, reason TEXT, responders TEXT);
+                CREATE TABLE IF NOT EXISTS campaigns (campaign_id INTEGER PRIMARY KEY AUTOINCREMENT, venue TEXT NOT NULL, start_date TEXT, end_date TEXT);
+                CREATE TABLE IF NOT EXISTS reports (report_no INTEGER PRIMARY KEY AUTOINCREMENT, reported_by TEXT, donor_contact TEXT, report_box TEXT);
+                CREATE TABLE IF NOT EXISTS request_respond (response_id INTEGER PRIMARY KEY AUTOINCREMENT, b_request_id INTEGER NOT NULL, d_respond_id TEXT NOT NULL, bags INTEGER NOT NULL, donation_dt TEXT NOT NULL, FOREIGN KEY(b_request_id) REFERENCES blood_requests(request_id));
+            """)
+            conn.commit()
+    finally:
+        conn.close()
+
+
+# Auto initialize tables
+try:
+    init_db()
+except Exception as e:
+    print(f"Database setup note: {e}")
 
 
 def insert_user(data):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
-    cursor.execute(
-        "INSERT INTO user_list (username, name, contact, email, pass, age, blood_group, NID, gender, police_station, city) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            data['username'],
-            encrypt_data(data['name']),
-            encrypt_data(data['contact']),
-            encrypt_data(data['email']),
-            data['password'],  
-            encrypt_data(data['age']),
-            encrypt_data(data['blood_group']),
-            encrypt_data(data['nid']),
-            encrypt_data(data['gender']),
-            encrypt_data(data['police_station']),
-            encrypt_data(data['city'])
-        )
+    query = "INSERT INTO user_list (username, name, contact, email, pass, age, blood_group, NID, gender, police_station, city) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    params = (
+        data['username'],
+        encrypt_data(data['name']),
+        encrypt_data(data['contact']),
+        encrypt_data(data['email']),
+        data['password'],  
+        encrypt_data(data['age']),
+        encrypt_data(data['blood_group']),
+        encrypt_data(data['nid']),
+        encrypt_data(data['gender']),
+        encrypt_data(data['police_station']),
+        encrypt_data(data['city'])
     )
-
-    conn.commit()
-    conn.close()
+    _execute(query, params, commit=True)
 
 
 def get_user_list():
-
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
-    query = """
-        SELECT username, name, age, blood_group, contact, police_station, city
-        FROM user_list
-    """
-    cursor.execute(query)
-    users = cursor.fetchall()
-    conn.close()
+    query = "SELECT username, name, age, blood_group, contact, police_station, city FROM user_list"
+    users = _execute(query, fetchall=True) or []
 
     decrypted_users = []
     for user in users:
@@ -67,28 +196,32 @@ def get_user_list():
 
 
 def check_duplicate_fields(username, email, nid, contact):
-    conn = sqlite3.connect(DB_PATH)
+    conn, engine = get_db_connection()
     cursor = conn.cursor()
+    q = lambda sql: sql.replace('?', '%s') if engine == 'postgres' else sql
 
     errors = {}
-    if cursor.execute("SELECT 1 FROM user_list WHERE username = ?", (username,)).fetchone():
-        errors['u'] = "  *User Name Exists! Create another one."
-    if cursor.execute("SELECT 1 FROM user_list WHERE email = ?", (email,)).fetchone():
-        errors['e'] = "  *Email Exists! Use another one."
-    if cursor.execute("SELECT 1 FROM user_list WHERE NID = ?", (nid,)).fetchone():
-        errors['n'] = "  *NID Exists!"
-    if cursor.execute("SELECT 1 FROM user_list WHERE contact = ?", (contact,)).fetchone():
-        errors['c'] = "  *Contact Exists! Use another one."
+    try:
+        cursor.execute(q("SELECT 1 FROM user_list WHERE username = ?"), (username,))
+        if cursor.fetchone():
+            errors['u'] = "  *User Name Exists! Create another one."
+        cursor.execute(q("SELECT 1 FROM user_list WHERE email = ?"), (email,))
+        if cursor.fetchone():
+            errors['e'] = "  *Email Exists! Use another one."
+        cursor.execute(q("SELECT 1 FROM user_list WHERE NID = ?"), (nid,))
+        if cursor.fetchone():
+            errors['n'] = "  *NID Exists!"
+        cursor.execute(q("SELECT 1 FROM user_list WHERE contact = ?"), (contact,))
+        if cursor.fetchone():
+            errors['c'] = "  *Contact Exists! Use another one."
+    finally:
+        conn.close()
 
-    conn.close()
     return errors
 
-def get_user_by_username(username):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    user = cursor.execute('SELECT * FROM user_list WHERE username = ?', (username,)).fetchone()
-    conn.close()
 
+def get_user_by_username(username):
+    user = _execute("SELECT username, name, contact, email, pass, age, blood_group, NID, gender, police_station, city FROM user_list WHERE username = ?", (username,), fetchone=True)
     if not user:
         return None
 
@@ -108,11 +241,7 @@ def get_user_by_username(username):
 
 
 def get_admin_by_username(username):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
-    cursor.execute("SELECT admin_name, admin_email, pass FROM admin")
-    admins = cursor.fetchall()
+    admins = _execute("SELECT admin_name, admin_email, pass FROM admin", fetchall=True) or []
 
     for admin in admins:
         admin_name, admin_email, password = admin
@@ -125,41 +254,30 @@ def get_admin_by_username(username):
                 'admin_email': admin_email,
                 'pass': password
             }
-
-    conn.close()
     return None
 
 
 def get_user_count():
-    conn = sqlite3.connect(DB_PATH)
-    count = conn.execute('SELECT COUNT(*) FROM user_list').fetchone()[0]
-    conn.close()
-    return count
+    res = _execute("SELECT COUNT(*) FROM user_list", fetchone=True)
+    return res[0] if res else 0
+
 
 def get_donor_count():
-    conn = sqlite3.connect(DB_PATH)
-    count = conn.execute('SELECT COUNT(*) FROM donor_list').fetchone()[0]
-    conn.close()
-    return count
+    res = _execute("SELECT COUNT(*) FROM donor_list", fetchone=True)
+    return res[0] if res else 0
+
 
 def get_hospital_count():
-    conn = sqlite3.connect(DB_PATH)
-    count = conn.execute('SELECT COUNT(*) FROM trusted_hospitals').fetchone()[0]
-    conn.close()
-    return count
+    res = _execute("SELECT COUNT(*) FROM trusted_hospitals", fetchone=True)
+    return res[0] if res else 0
 
 
 def user_exists_by_contact(contact):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("SELECT contact FROM user_list")
-    all_contacts = cursor.fetchall()
-    conn.close()
-
+    all_contacts = _execute("SELECT contact FROM user_list", fetchall=True) or []
     for (stored_contact,) in all_contacts:
         try:
             decrypted = decrypt_data(stored_contact)
-        except:
+        except Exception:
             decrypted = stored_contact
 
         if decrypted == contact:
@@ -168,43 +286,28 @@ def user_exists_by_contact(contact):
 
 
 def get_username_by_contact(donor_contact):
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    cursor.execute("SELECT username, contact FROM user_list")
-    users = cursor.fetchall()
-    conn.close()
-
+    users = _execute("SELECT username, contact FROM user_list", fetchall=True) or []
     for user in users:
-        decrypted_contact = decrypt_data(user['contact'])
+        username = user[0] if isinstance(user, tuple) else user['username']
+        contact_val = user[1] if isinstance(user, tuple) else user['contact']
+        decrypted_contact = decrypt_data(contact_val)
         if decrypted_contact == donor_contact:
-            return user['username']
-    
-    return None 
+            return username
+    return None
 
 
 def submit_report(reported_by, contact, reason):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
     encrypted_contact = encrypt_data(contact)
     encrypted_reason = encrypt_data(reason)
-    cursor.execute(
+    _execute(
         "INSERT INTO reports (reported_by, donor_contact, report_box) VALUES (?, ?, ?)",
-        (reported_by, encrypted_contact, encrypted_reason)
+        (reported_by, encrypted_contact, encrypted_reason),
+        commit=True
     )
-    conn.commit()
-    conn.close()
 
 
 def get_all_reports():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    cursor = conn.cursor()
-
-    cursor.execute("SELECT reported_by, donor_contact, report_box FROM reports")
-    reports = cursor.fetchall()
-    conn.close()
+    reports = _execute("SELECT reported_by, donor_contact, report_box FROM reports", fetchall=True, dict_cursor=True) or []
 
     decrypted_reports = []
     for report in reports:
@@ -224,82 +327,49 @@ def get_all_reports():
 
 
 def get_user_password(username):
-    db = sqlite3.connect(DB_PATH)
-    cursor = db.cursor()
-    cursor.execute("SELECT pass FROM user_list WHERE username=?", (username,))
-    result = cursor.fetchone()
-    db.close()
-    return result[0] if result else None
+    res = _execute("SELECT pass FROM user_list WHERE username = ?", (username,), fetchone=True)
+    return res[0] if res else None
 
 
 def update_user_password(username, new_password_hash):
-    db = sqlite3.connect(DB_PATH)
-    cursor = db.cursor()
-    cursor.execute("UPDATE user_list SET pass=? WHERE username=?", (new_password_hash, username))
-    db.commit()
-    db.close()
+    _execute("UPDATE user_list SET pass = ? WHERE username = ?", (new_password_hash, username), commit=True)
 
 
 def delete_user(username):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM user_list WHERE username = ?", (username,))
-    conn.commit()
-    conn.close()
+    _execute("DELETE FROM user_list WHERE username = ?", (username,), commit=True)
 
 
 def is_trusted_hospital(hospital_name):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("SELECT hospital_name FROM trusted_hospitals WHERE hospital_name = ?", (hospital_name,))
-    result = cursor.fetchone()
-    conn.close()
-    return result is not None
+    res = _execute("SELECT hospital_name FROM trusted_hospitals WHERE hospital_name = ?", (hospital_name,), fetchone=True)
+    return res is not None
 
 
 def is_already_donor(username):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM donor_list WHERE username = ?", (username,))
-    result = cursor.fetchone()
-    conn.close()
-    return result is not None
+    res = _execute("SELECT username FROM donor_list WHERE username = ?", (username,), fetchone=True)
+    return res is not None
 
 
 def add_donor(username, donation_date, approver_hospital):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    
     encrypted_donation_date = encrypt_data(donation_date)
     encrypted_approver_hospital = encrypt_data(approver_hospital)
-
-    cursor.execute("INSERT INTO donor_list (username, previous_donation, approver_hospital) VALUES (?, ?, ?)",
-                   (username, encrypted_donation_date, encrypted_approver_hospital))
-    conn.commit()
-    conn.close()
+    _execute(
+        "INSERT INTO donor_list (username, previous_donation, approver_hospital) VALUES (?, ?, ?)",
+        (username, encrypted_donation_date, encrypted_approver_hospital),
+        commit=True
+    )
 
 
 def remove_donor(username):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
-    cursor.execute("DELETE FROM donor_list WHERE username = ?", (username,))
-    conn.commit()
-    conn.close()
+    _execute("DELETE FROM donor_list WHERE username = ?", (username,), commit=True)
 
 
 def get_donor_list():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
     query = """
         SELECT u.username, u.name, u.age, u.blood_group, u.contact, u.police_station, u.city
         FROM donor_list d
         INNER JOIN user_list u ON d.username = u.username
     """
-    cursor.execute(query)
-    donors = cursor.fetchall()
-    conn.close()
+    donors = _execute(query, fetchall=True) or []
 
     decrypted_donors = []
     for donor in donors:
@@ -322,44 +392,31 @@ def get_donor_list():
 
 
 def delete_donor(username):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
+    _execute("DELETE FROM donor_list WHERE username = ?", (username,), commit=True)
 
-    cursor.execute("DELETE FROM donor_list WHERE username = ?", (username,))
-    conn.commit()
-    conn.close()
-    
-    
+
 def insert_blood_request(request_by, name, age, blood_group, quantity, hospital_unit, hospital_name, date_needed, contact, reason):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    
     name_enc = encrypt_data(name)
-    age_enc = encrypt_data(age)
+    age_enc = encrypt_data(str(age))
     blood_group_enc = encrypt_data(blood_group)
-    quantity_enc = encrypt_data(quantity)
+    quantity_enc = encrypt_data(str(quantity))
     hospital_unit_enc = encrypt_data(hospital_unit)
     hospital_name_enc = encrypt_data(hospital_name)
     date_needed_enc = encrypt_data(date_needed)
     contact_enc = encrypt_data(contact)
     reason_enc = encrypt_data(reason)
 
-    cursor.execute('''INSERT INTO blood_requests 
-                      (request_by, name, age, blood_group, quantity, hospital_unit, hospital_name, date_needed, contact, reason) 
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', 
-                   (request_by, name_enc, age_enc, blood_group_enc, quantity_enc,
-                    hospital_unit_enc, hospital_name_enc, date_needed_enc,
-                    contact_enc, reason_enc))
-    
-    conn.commit()
-    conn.close()
+    query = '''INSERT INTO blood_requests 
+              (request_by, name, age, blood_group, quantity, hospital_unit, hospital_name, date_needed, contact, reason) 
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'''
+    _execute(query, (request_by, name_enc, age_enc, blood_group_enc, quantity_enc,
+                     hospital_unit_enc, hospital_name_enc, date_needed_enc,
+                     contact_enc, reason_enc), commit=True)
 
 
 def get_all_blood_requests():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    rows = cursor.execute('SELECT * FROM blood_requests').fetchall()
-    conn.close()
+    query = 'SELECT request_id, request_by, name, age, blood_group, quantity, hospital_unit, hospital_name, date_needed, contact, reason, responders FROM blood_requests'
+    rows = _execute(query, fetchall=True) or []
 
     decrypted_requests = []
     for blood in rows:
@@ -403,9 +460,6 @@ def get_active_blood_requests():
 
 
 def get_campaigns():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
     current_date = datetime.now().strftime("%Y-%m-%d")
     query = '''
         SELECT c.venue, c.start_date, c.end_date, h.location
@@ -413,9 +467,7 @@ def get_campaigns():
         JOIN trusted_hospitals h ON c.venue = h.hospital_name
         WHERE c.end_date >= ?
     '''
-    cursor.execute(query, (current_date,))
-    campaigns = cursor.fetchall()
-    conn.close()
+    campaigns = _execute(query, (current_date,), fetchall=True) or []
     
     return [{
         'venue': row[0],
@@ -426,138 +478,44 @@ def get_campaigns():
 
 
 def is_user_donor(username):
-    import sqlite3
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
-    cursor.execute("SELECT 1 FROM donor_list WHERE username = ?", (username,))
-    result = cursor.fetchone()
-
-    conn.close()
-    return result is not None
+    res = _execute("SELECT 1 FROM donor_list WHERE username = ?", (username,), fetchone=True)
+    return res is not None
 
 
 def add_trusted_hospital(name, email, hotline, location):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-
-    cursor.execute("""
+    _execute("""
         INSERT INTO trusted_hospitals (hospital_name, hospital_mail, hotline, location)
         VALUES (?, ?, ?, ?)
-    """, (name, email, hotline, location))
-
-    conn.commit()
-    conn.close()
+    """, (name, email, hotline, location), commit=True)
 
 
 def get_trusted_hospitals():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("""
+    hospitals = _execute("""
         SELECT hospital_name, hospital_mail, hotline, location
         FROM trusted_hospitals
         ORDER BY hospital_name ASC
-    """)
-    
-    hospitals = cursor.fetchall()
-    conn.close()
+    """, fetchall=True) or []
     
     return [{'name': row[0], 'email': row[1], 'hotline': row[2], 'location': row[3]} for row in hospitals]
 
 
 def delete_trusted_hospital_by_email(hospital_mail):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM trusted_hospitals WHERE hospital_mail = ?", (hospital_mail,))
-    conn.commit()
-    conn.close()
+    _execute("DELETE FROM trusted_hospitals WHERE hospital_mail = ?", (hospital_mail,), commit=True)
 
 
 def add_campaign(venue, start_date, end_date):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO campaigns (venue, start_date, end_date) VALUES (?, ?, ?)",
-        (venue, start_date, end_date)
-    )
-    conn.commit()
-    conn.close()
+    _execute("INSERT INTO campaigns (venue, start_date, end_date) VALUES (?, ?, ?)", (venue, start_date, end_date), commit=True)
 
 
-def get_campaigns():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    current_date = datetime.now().strftime("%Y-%m-%d")
-    cursor.execute('''
-        SELECT 
-            c.venue, 
-            c.start_date, 
-            c.end_date, 
-            h.location 
-        FROM campaigns c
-        JOIN trusted_hospitals h ON c.venue = h.hospital_name
-        WHERE c.end_date >= ?
-    ''', (current_date,))
-    campaigns = cursor.fetchall()
-    conn.close()
-    return [{
-        'venue': row[0],
-        'start_date': row[1],
-        'end_date': row[2],
-        'location': row[3]
-    } for row in campaigns]
-    
-    
 def delete_campaign(venue, start_date):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute(
-        "DELETE FROM campaigns WHERE venue = ? AND start_date = ?",
-        (venue, start_date)
-    )
-    conn.commit()
-    conn.close()
-
-
-# ------------------ Blood Request Responses ------------------
-def _ensure_response_table():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute(
-        """
-        CREATE TABLE IF NOT EXISTS request_respond (
-            response_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            b_request_id INTEGER NOT NULL,
-            d_respond_id TEXT NOT NULL,
-            bags INTEGER NOT NULL,
-            donation_dt TEXT NOT NULL,
-            FOREIGN KEY(b_request_id) REFERENCES blood_requests(request_id)
-        )
-        """
-    )
-    conn.commit()
-    conn.close()
-
-
-def _ensure_blood_requests_responders_column():
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    cursor.execute("PRAGMA table_info(blood_requests)")
-    cols = [c[1] for c in cursor.fetchall()]
-    if 'responders' not in cols:
-        cursor.execute("ALTER TABLE blood_requests ADD COLUMN responders TEXT")
-        conn.commit()
-    conn.close()
+    _execute("DELETE FROM campaigns WHERE venue = ? AND start_date = ?", (venue, start_date), commit=True)
 
 
 def get_blood_request_by_id(request_id):
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    row = cursor.execute(
+    row = _execute(
         'SELECT request_id, request_by, name, age, blood_group, quantity, hospital_unit, hospital_name, date_needed, contact, reason FROM blood_requests WHERE request_id = ?',
-        (request_id,)
-    ).fetchone()
-    conn.close()
+        (request_id,), fetchone=True
+    )
     if not row:
         return None
     return {
@@ -576,10 +534,6 @@ def get_blood_request_by_id(request_id):
 
 
 def respond_to_blood_request(request_id, donor_username, bags):
-    """
-    Records a donor response and decrements remaining quantity atomically.
-    Returns tuple (ok: bool, message: str)
-    """
     try:
         bags = int(bags)
     except Exception:
@@ -587,14 +541,13 @@ def respond_to_blood_request(request_id, donor_username, bags):
     if bags < 1 or bags > 2:
         return False, 'You can donate at most 2 bags.'
 
-    _ensure_response_table()
-    _ensure_blood_requests_responders_column()
-
-    conn = sqlite3.connect(DB_PATH)
+    conn, engine = get_db_connection()
     cursor = conn.cursor()
+    q = lambda sql: sql.replace('?', '%s') if engine == 'postgres' else sql
+
     try:
-        cursor.execute('BEGIN IMMEDIATE')
-        row = cursor.execute('SELECT quantity FROM blood_requests WHERE request_id = ?', (request_id,)).fetchone()
+        cursor.execute(q('SELECT quantity FROM blood_requests WHERE request_id = ?'), (request_id,))
+        row = cursor.fetchone()
         if not row:
             conn.rollback()
             return False, 'Request not found.'
@@ -613,19 +566,21 @@ def respond_to_blood_request(request_id, donor_username, bags):
             return False, 'Cannot donate more than remaining need.'
 
         new_qty_enc = encrypt_data(str(current_qty - bags))
-        # Update responders list (CSV of usernames) in blood_requests
-        existing = cursor.execute('SELECT responders FROM blood_requests WHERE request_id = ?', (request_id,)).fetchone()
+        
+        cursor.execute(q('SELECT responders FROM blood_requests WHERE request_id = ?'), (request_id,))
+        existing = cursor.fetchone()
         existing_list = []
         if existing and existing[0]:
             existing_list = [x.strip() for x in str(existing[0]).split(',') if x.strip()]
         if donor_username not in existing_list:
             existing_list.append(donor_username)
         responders_val = ','.join(existing_list)
-        cursor.execute('UPDATE blood_requests SET quantity = ?, responders = ? WHERE request_id = ?', (new_qty_enc, responders_val, request_id))
+
+        cursor.execute(q('UPDATE blood_requests SET quantity = ?, responders = ? WHERE request_id = ?'), (new_qty_enc, responders_val, request_id))
 
         now = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         cursor.execute(
-            'INSERT INTO request_respond (b_request_id, d_respond_id, bags, donation_dt) VALUES (?, ?, ?, ?)',
+            q('INSERT INTO request_respond (b_request_id, d_respond_id, bags, donation_dt) VALUES (?, ?, ?, ?)'),
             (request_id, donor_username, bags, now)
         )
         conn.commit()
@@ -641,12 +596,7 @@ def respond_to_blood_request(request_id, donor_username, bags):
 
 
 def get_responders_grouped():
-    """Returns a dict: request_id -> list of donor usernames (from request_respond table)."""
-    _ensure_response_table()
-    conn = sqlite3.connect(DB_PATH)
-    cursor = conn.cursor()
-    rows = cursor.execute('SELECT b_request_id, d_respond_id FROM request_respond ORDER BY response_id ASC').fetchall()
-    conn.close()
+    rows = _execute('SELECT b_request_id, d_respond_id FROM request_respond ORDER BY response_id ASC', fetchall=True) or []
     grouped = {}
     for req_id, donor in rows:
         grouped.setdefault(req_id, [])
@@ -654,23 +604,19 @@ def get_responders_grouped():
             grouped[req_id].append(donor)
     return grouped
 
+
 def delete_blood_request(request_id, username):
-    conn = sqlite3.connect(DB_PATH)
+    conn, engine = get_db_connection()
     cursor = conn.cursor()
+    q = lambda sql: sql.replace('?', '%s') if engine == 'postgres' else sql
     try:
-        cursor.execute('BEGIN IMMEDIATE')
-        # Ensure the request belongs to the user
-        row = cursor.execute(
-            'SELECT request_id FROM blood_requests WHERE request_id = ? AND request_by = ?',
-            (request_id, username)
-        ).fetchone()
+        cursor.execute(q('SELECT request_id FROM blood_requests WHERE request_id = ? AND request_by = ?'), (request_id, username))
+        row = cursor.fetchone()
         if not row:
             conn.rollback()
             return False
-        # Remove related responses first
-        cursor.execute('DELETE FROM request_respond WHERE b_request_id = ?', (request_id,))
-        # Delete the request
-        cursor.execute('DELETE FROM blood_requests WHERE request_id = ?', (request_id,))
+        cursor.execute(q('DELETE FROM request_respond WHERE b_request_id = ?'), (request_id,))
+        cursor.execute(q('DELETE FROM blood_requests WHERE request_id = ?'), (request_id,))
         conn.commit()
         return True
     except Exception:
