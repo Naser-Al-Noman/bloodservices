@@ -257,6 +257,18 @@ def get_admin_by_username(username):
     return None
 
 
+def add_admin(username, email, password):
+    admin_name_enc = encrypt_data(username)
+    admin_email_enc = encrypt_data(email)
+    pass_hash = generate_password_hash(password)
+    _execute(
+        "INSERT INTO admin (admin_name, admin_email, pass) VALUES (?, ?, ?)",
+        (admin_name_enc, admin_email_enc, pass_hash),
+        commit=True
+    )
+
+
+
 def get_user_count():
     res = _execute("SELECT COUNT(*) FROM user_list", fetchone=True)
     return res[0] if res else 0
